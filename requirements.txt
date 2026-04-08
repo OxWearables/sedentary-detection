@@ -1,0 +1,13 @@
+jupyter
+numpy
+scipy
+pandas
+matplotlib
+seaborn
+statsmodels
+scikit-learn
+joblib
+tqdm
+pytz
+python-docx
+tableone
