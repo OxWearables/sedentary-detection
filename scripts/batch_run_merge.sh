@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#SBATCH --job-name=clean
+#SBATCH --job-name=merge
 #SBATCH -p short
 #SBATCH --output=sedentary_detection/logs/logs_merge/%A_%a.out
 #SBATCH --error=sedentary_detection/logs/logs_merge/%A_%a.err
