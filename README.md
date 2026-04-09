@@ -23,7 +23,8 @@ The thigh data should also be appropriately copied to/linked to the folder: `sed
 
 This repository depends on the deployment of a variety of models between R and Python.
 To do so, necessary packages must be installed, either with R, or Anaconda.
-Links are provided below for instructions for the installation of all the necessary packages.
+Links are provided below for instructions for the installation of all the necessary packages. 
+The batch scripts in scripts/ are written for SLURM and can be submitted with sbatch.
 
 | Tool / Package    | Documentation / Repository                              |
 |-------------------|---------------------------------------------------------|
