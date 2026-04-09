@@ -105,6 +105,7 @@ def plot_confusion_matrix_from_counts(
 
     cm_norm = cm.astype(float) / cm.sum(axis=1, keepdims=True)
 
+    # Divide by 120 to convert 30-second epoch counts to hours (3600s / 30s = 120)
     annotations = np.array(
         [
             [f"{p:.3f}\n({round(n/120):,d})" for p, n in zip(row_norm, row)]
