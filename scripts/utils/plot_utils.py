@@ -6,6 +6,7 @@ from glob import glob
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, time
+import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 import matplotlib.transforms as mtransforms
 from pandas.plotting import register_matplotlib_converters
@@ -393,7 +394,8 @@ def plot_equivalency(
 
     if row_header is not None:
         ax.text(
-            0, 1.05,
+            0,
+            1.05,
             row_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -406,7 +408,8 @@ def plot_equivalency(
     if show_values:
         trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
         ax.text(
-            1.08, 1.05,
+            1.08,
+            1.05,
             value_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -418,7 +421,8 @@ def plot_equivalency(
         for y_pos, (_, row) in enumerate(plot_df.iterrows()):
             label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
             ax.text(
-                1.08, y_pos,
+                1.08,
+                y_pos,
                 label,
                 transform=trans,
                 fontsize=label_fontsize,
@@ -432,13 +436,15 @@ def plot_equivalency(
     fig.savefig(filename)
 
 
-def plot_forest(
+def plot_subgroup_forest(
     df_results,
-    stratify_vars,
-    var_labels,
-    category_orders,
+    stratify_var,
+    category_order,
+    category_labels,
+    var_label,
     metrics,
     metric_labels,
+    models,
     model_names,
     filename,
     figsize=None,
@@ -449,120 +455,136 @@ def plot_forest(
     if ci_func is None:
         ci_func = ci90
 
-    models = list(model_names.keys())
+    n_cats = len(category_order)
     n_models = len(models)
-    palette = sns.color_palette("husl", n_models)
-    model_colors = {m: palette[i] for i, m in enumerate(models)}
+    n_metrics = len(metrics)
 
-    rows = []
-    for var in stratify_vars:
-        rows.append({"label": var_labels.get(var, var), "type": "header", "var": var, "cat": None})
-        cats = category_orders.get(var, sorted(df_results[var].dropna().unique().tolist()))
-        for cat in cats:
-            rows.append({"label": f"  {cat}", "type": "data", "var": var, "cat": cat})
-        rows.append({"label": "", "type": "spacer", "var": None, "cat": None})
-    rows.append({"label": "Overall", "type": "overall", "var": None, "cat": None})
+    cat_palette = sns.color_palette("Set2", n_cats)
+    cat_colors = {cat: cat_palette[i] for i, cat in enumerate(category_order)}
+    cat_offsets = np.linspace(-0.25, 0.25, n_cats) if n_cats > 1 else [0.0]
+    overall_y_offset = float(max(cat_offsets)) + 0.25  # row below last category dot
 
-    n_rows = len(rows)
-    model_offset = 0.08
+    # First model in list appears at the top (y=0 with inverted ylim)
+    model_ys = {m: i * 1.5 for i, m in enumerate(models)}
 
     if figsize is None:
-        figsize = (4.5 * len(metrics), max(6, 0.35 * n_rows + 2))
+        figsize = (5.5 * n_metrics, 1.2 * n_models + 1.5)
 
-    fig, axes = plt.subplots(1, len(metrics), figsize=figsize, sharey=True, dpi=800)
-    if len(metrics) == 1:
+    fig, axes = plt.subplots(1, n_metrics, figsize=figsize, sharey=True, dpi=150)
+    if n_metrics == 1:
         axes = [axes]
 
-    overall_ci = {
-        metric: df_results.groupby("model")[metric].apply(ci_func).unstack()
-        for metric in metrics
-    }
+    for col_idx, metric in enumerate(metrics):
+        ax = axes[col_idx]
+        bounds = []
 
-    for ax, metric in zip(axes, metrics):
         for model in models:
-            ax.axvline(
-                overall_ci[metric].loc[model, "mean"],
-                color=model_colors[model],
-                linestyle="--",
-                alpha=0.25,
-                linewidth=0.7,
-                zorder=0,
-            )
-
-        for row_idx, row in enumerate(rows):
-            if row["type"] in ("header", "spacer"):
-                continue
-
-            if row["type"] == "data":
-                subset = df_results[df_results[row["var"]].astype(str) == str(row["cat"])]
-            else:
-                subset = df_results
-
-            for m_idx, model in enumerate(models):
-                vals = subset[subset["model"] == model][metric].dropna()
+            base_y = model_ys[model]
+            for c_idx, cat in enumerate(category_order):
+                sub = df_results[
+                    (df_results["model"] == model)
+                    & (df_results[stratify_var].astype(str) == str(cat))
+                ]
+                vals = sub[metric].dropna()
                 if len(vals) < 2:
                     continue
-                ci_vals = ci_func(vals)
-                mean, ll, ul = ci_vals["mean"], ci_vals["LL"], ci_vals["UL"]
-                y_pos = row_idx - (m_idx - (n_models - 1) / 2) * model_offset
-
+                cv = ci_func(vals)
+                bounds.extend([cv["LL"], cv["UL"]])
+                y = base_y + cat_offsets[c_idx]
                 ax.errorbar(
-                    x=mean,
-                    y=y_pos,
-                    xerr=[[mean - ll], [ul - mean]],
-                    fmt="D" if row["type"] == "overall" else "o",
-                    color=model_colors[model],
+                    cv["mean"],
+                    y,
+                    xerr=[[cv["mean"] - cv["LL"]], [cv["UL"] - cv["mean"]]],
+                    fmt="s",
+                    color=cat_colors[cat],
                     capsize=2,
-                    markersize=5 if row["type"] == "overall" else 3.5,
+                    markersize=5,
                     linewidth=1,
                     elinewidth=0.8,
                     zorder=3,
                 )
 
-        ax.set_title(metric_labels[metric], fontweight="bold", fontsize=10)
-        ax.set_xlim(0, 1)
-        ax.set_xlabel("")
-        ax.grid(axis="x", alpha=0.3, linewidth=0.5)
+            overall_vals = df_results[df_results["model"] == model][metric].dropna()
+            if len(overall_vals) >= 2:
+                cv_ov = ci_func(overall_vals)
+                bounds.extend([cv_ov["LL"], cv_ov["UL"]])
+                diamond_y = base_y + overall_y_offset
+                ax.vlines(
+                    cv_ov["mean"],
+                    ymin=base_y + float(min(cat_offsets)),
+                    ymax=diamond_y,
+                    linestyle="--",
+                    color="gray",
+                    linewidth=0.8,
+                    zorder=2,
+                )
+                ax.errorbar(
+                    cv_ov["mean"],
+                    diamond_y,
+                    xerr=[[cv_ov["mean"] - cv_ov["LL"]], [cv_ov["UL"] - cv_ov["mean"]]],
+                    fmt="D",
+                    color="gray",
+                    capsize=2,
+                    markersize=5,
+                    linewidth=1,
+                    elinewidth=0.8,
+                    zorder=4,
+                )
+
+        if bounds:
+            xpad = (max(bounds) - min(bounds)) * 0.15
+            ax.set_xlim(min(bounds) - xpad, max(bounds) + xpad)
+
+        ax.set_yticks([model_ys[m] for m in models])
+        ax.set_yticklabels([""] * n_models)
+        ax.set_ylim((n_models - 1) * 1.5 + 0.8, -0.8)
+        ax.set_title(metric_labels.get(metric, metric), fontweight="bold", fontsize=12)
+
+        if col_idx == 0:
+            trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
+            for model in models:
+                ax.text(
+                    -0.05,
+                    model_ys[model],
+                    model_names.get(model, model),
+                    transform=trans,
+                    fontsize=10,
+                    ha="right",
+                    va="center",
+                )
+
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        ax.spines["left"].set_visible(False)
+        ax.spines["left"].set_visible(True)
+        ax.spines["left"].set_linewidth(0.8)
+        ax.spines["left"].set_color("gray")
         ax.tick_params(axis="y", length=0)
+        ax.grid(False)
 
-    axes[0].set_yticks(range(n_rows))
-    axes[0].set_yticklabels([""] * n_rows)
-    axes[0].invert_yaxis()
-
-    trans = mtransforms.blended_transform_factory(axes[0].transAxes, axes[0].transData)
-    for row_idx, row in enumerate(rows):
-        if row["type"] == "spacer":
-            continue
-        fontweight = "bold" if row["type"] in ("header", "overall") else "normal"
-        fontsize = 9 if row["type"] == "header" else 8
-        axes[0].text(
-            -0.02,
-            row_idx,
-            row["label"],
-            transform=trans,
-            ha="right",
-            va="center",
-            fontweight=fontweight,
-            fontsize=fontsize,
-            clip_on=False,
-        )
-
-    legend_patches = [
-        mpatches.Patch(color=model_colors[m], label=model_names[m])
-        for m in models
+    legend_handles = [
+        mpatches.Patch(color=cat_colors[cat], label=category_labels.get(cat, str(cat)))
+        for cat in category_order
     ]
+    legend_handles.append(
+        mlines.Line2D(
+            [],
+            [],
+            marker="D",
+            color="gray",
+            linestyle="none",
+            markersize=6,
+            label="Overall",
+        )
+    )
     fig.legend(
-        handles=legend_patches,
+        handles=legend_handles,
         loc="lower center",
-        ncol=3,
-        bbox_to_anchor=(0.5, -0.1),
+        ncol=n_cats + 1,
+        fontsize=11,
         frameon=False,
-        fontsize=9,
+        bbox_to_anchor=(0.595, 0.01),
     )
 
-    plt.tight_layout()
-    fig.savefig(filename, dpi=800, bbox_inches="tight")
+    plt.tight_layout(rect=[0.22, 0.06, 0.97, 1.0], w_pad=4)
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
     plt.close()
