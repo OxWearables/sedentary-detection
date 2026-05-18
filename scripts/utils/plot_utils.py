@@ -588,3 +588,75 @@ def plot_subgroup_forest(
     plt.tight_layout(rect=[0.22, 0.06, 0.97, 1.0], w_pad=4)
     fig.savefig(filename, dpi=150, bbox_inches="tight")
     plt.close()
+
+
+def plot_subgroup_boxplots(
+    df_results,
+    stratify_var,
+    category_order,
+    category_labels,
+    var_label,
+    metrics,
+    metric_labels,
+    models,
+    model_names,
+    filename,
+    figsize=None,
+):
+    n_metrics = len(metrics)
+    n_cats = len(category_order)
+    cat_palette = sns.color_palette("Set2", n_cats)
+
+    df_plot = df_results[
+        df_results["model"].isin(models) & df_results[stratify_var].isin(category_order)
+    ].copy()
+    df_plot["model_name"] = df_plot["model"].map(model_names)
+    model_name_order = [model_names[m] for m in models]
+
+    if figsize is None:
+        figsize = (4.5 * n_metrics, 5)
+
+    fig, axes = plt.subplots(1, n_metrics, figsize=figsize, dpi=150)
+    if n_metrics == 1:
+        axes = [axes]
+
+    for col_idx, metric in enumerate(metrics):
+        ax = axes[col_idx]
+        sns.boxplot(
+            data=df_plot,
+            x="model_name",
+            y=metric,
+            hue=stratify_var,
+            hue_order=category_order,
+            order=model_name_order,
+            palette=cat_palette,
+            width=0.6,
+            showfliers=False,
+            ax=ax,
+        )
+        ax.set_title(metric_labels.get(metric, metric), fontweight="bold", fontsize=9)
+        ax.set_xlabel("")
+        ax.set_ylabel(metric_labels.get(metric, metric), fontsize=8)
+        ax.set_xticklabels(model_name_order, rotation=35, ha="right", fontsize=7.5)
+        ax.get_legend().remove()
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(False)
+
+    cat_labels = [category_labels.get(c, str(c)) for c in category_order]
+    legend_patches = [
+        mpatches.Patch(facecolor=cat_palette[i], label=cat_labels[i])
+        for i in range(n_cats)
+    ]
+    fig.legend(
+        handles=legend_patches,
+        loc="lower center",
+        ncol=n_cats,
+        bbox_to_anchor=(0.5, 0.0),
+        frameon=False,
+        fontsize=9,
+    )
+
+    plt.tight_layout(rect=[0.0, 0.07, 1.0, 1.0])
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close()
