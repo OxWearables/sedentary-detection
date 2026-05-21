@@ -86,14 +86,26 @@ def plot_paired_boxplots(
     group_labels = [label for _, label in groups]
 
     if palette is None:
-        palette = dict(zip(group_labels, sns.color_palette("Set2", len(group_labels))))
+        non_overall = [l for l in group_labels if l != "Overall"]
+        colors = sns.color_palette("Set2", len(non_overall))
+        palette = {l: c for l, c in zip(non_overall, colors)}
+        if "Overall" in group_labels:
+            palette["Overall"] = OVERALL_COLOR
 
     sns.set_theme(style="whitegrid")
 
-    fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
-    if len(metrics) == 1:
-        axes = [axes]
-    fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
+    if len(metrics) == 4:
+        nrows, ncols = 2, 2
+        figsize = (18, 14)
+    else:
+        nrows, ncols = 1, len(metrics)
+        figsize = (5 * len(metrics), 6)
+
+    fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
+    axes = np.array(axes).flatten()
+
+    if title:
+        fig.suptitle(title, fontsize=16, fontweight="bold", y=1.02)
 
     model_order = [model_names[m] for m in model_names]
 
@@ -110,28 +122,27 @@ def plot_paired_boxplots(
             showfliers=False,
             ax=ax,
         )
-        ax.set_title(metric_labels[metric], fontweight="bold")
-        ax.set_ylabel(metric_labels[metric])
+        ax.set_title(metric_labels[metric], fontweight="bold", fontsize=15)
+        ax.set_ylabel(metric_labels[metric], fontsize=14)
         ax.set_xlabel("")
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=8)
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=14)
         ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
     legend_patches = [
-        mpatches.Patch(facecolor=palette[label], label=label)
-        for label in group_labels
+        mpatches.Patch(facecolor=palette[label], label=label) for label in group_labels
     ]
     fig.legend(
         handles=legend_patches,
         loc="lower center",
         ncol=len(group_labels),
-        bbox_to_anchor=(0.5, -0.02),
+        bbox_to_anchor=(0.5, 0.0),
         frameon=False,
-        fontsize=11,
+        fontsize=12,
     )
 
-    plt.tight_layout()
+    plt.tight_layout(rect=[0, 0.06, 1, 1])
 
     if show:
         plt.show()
