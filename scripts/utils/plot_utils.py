@@ -25,12 +25,16 @@ def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
     fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
     fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
 
+    model_order = list(model_names.keys())
+
     for ax, metric in zip(axes, metrics):
         sns.boxplot(
             data=df,
             x="model",
             y=metric,
             hue="model",
+            order=model_order,
+            hue_order=model_order,
             width=0.5,
             dodge=False,
             showfliers=False,
@@ -44,11 +48,10 @@ def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-    palette = sns.color_palette("husl", len(df["model"].unique()))
-    unique_models = df["model"].unique()
+    palette = sns.color_palette("husl", len(model_order))
     legend_patches = [
         sns.mpl.patches.Patch(facecolor=palette[i], label=model_names[model])
-        for i, model in enumerate(unique_models)
+        for i, model in enumerate(model_order)
     ]
     fig.legend(
         handles=legend_patches,
@@ -393,7 +396,8 @@ def plot_equivalency(
 
     if row_header is not None:
         ax.text(
-            0, 1.05,
+            0,
+            1.05,
             row_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -406,7 +410,8 @@ def plot_equivalency(
     if show_values:
         trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
         ax.text(
-            1.08, 1.05,
+            1.08,
+            1.05,
             value_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -418,7 +423,8 @@ def plot_equivalency(
         for y_pos, (_, row) in enumerate(plot_df.iterrows()):
             label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
             ax.text(
-                1.08, y_pos,
+                1.08,
+                y_pos,
                 label,
                 transform=trans,
                 fontsize=label_fontsize,
@@ -430,3 +436,135 @@ def plot_equivalency(
     fig.tight_layout()
     fig.subplots_adjust(right=0.72)
     fig.savefig(filename)
+    plt.show()
+
+
+def plot_equivalency_comparison(
+    df_main,
+    df_sensitivity,
+    model_names,
+    filename,
+    title_main="Main Analysis",
+    title_sensitivity="Waking Hours (08:00–22:00)",
+    xlabel="Mean Difference (90% CI)",
+    equivalence_bound_main=1,
+    equivalence_bound_sensitivity=1,
+    markersize=2,
+    label_fontsize=16,
+    figsize=(21, 6),
+    xticks_main=None,
+    xticks_sensitivity=None,
+    value_header="Mean Difference (90% CI)",
+    row_header="Algorithm",
+):
+    def get_color(row, bound):
+        if row["LL"] > bound or row["UL"] < -bound:
+            return "red"
+        elif row["LL"] < -bound or row["UL"] > bound:
+            return "orange"
+        else:
+            return "black"
+
+    def prep(df, bound):
+        df = df.reset_index()
+        model_order = list(model_names.keys())
+        df = df.set_index("model").loc[model_order].reset_index()
+        df["color"] = df.apply(lambda r: get_color(r, bound), axis=1)
+        return df
+
+    df_main = prep(df_main, equivalence_bound_main)
+    df_sensitivity = prep(df_sensitivity, equivalence_bound_sensitivity)
+
+    sns.set_style("white")
+    fig, (ax1, ax2) = plt.subplots(1, 2, sharey=True, figsize=figsize, dpi=800)
+
+    panels = [
+        (ax1, df_main, equivalence_bound_main, title_main, xticks_main, True),
+        (
+            ax2,
+            df_sensitivity,
+            equivalence_bound_sensitivity,
+            title_sensitivity,
+            xticks_sensitivity,
+            False,
+        ),
+    ]
+    for ax, df, bound, title, xticks, show_yticklabels in panels:
+        for _, row in df.iterrows():
+            ax.errorbar(
+                x=row["mean"],
+                y=model_names[row["model"]],
+                xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
+                fmt="s",
+                color=row["color"],
+                capsize=2,
+                markersize=markersize,
+            )
+        ax.axvline(0, linestyle="--", color="grey")
+        ax.axvline(bound, linestyle="--", color="darkgrey")
+        ax.axvline(-bound, linestyle="--", color="darkgrey")
+        ax.text(
+            0.5,
+            1.12,
+            title,
+            transform=ax.transAxes,
+            fontsize=label_fontsize,
+            fontweight="bold",
+            va="bottom",
+            ha="center",
+            clip_on=False,
+        )
+        ax.set_xlabel(xlabel, fontsize=label_fontsize)
+        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
+        ax.set_ylabel("")
+        if xticks is not None:
+            ax.set_xticks(xticks)
+        if show_yticklabels:
+            ax.tick_params(axis="y", labelsize=label_fontsize, pad=10)
+        else:
+            ax.tick_params(axis="y", left=False)
+        sns.despine(ax=ax, left=True)
+
+        if show_yticklabels and row_header:
+            ax.text(
+                0,
+                1.05,
+                row_header,
+                transform=ax.transAxes,
+                fontsize=label_fontsize,
+                fontweight="bold",
+                va="bottom",
+                ha="right",
+                clip_on=False,
+            )
+
+        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
+        ax.text(
+            1.12,
+            1.05,
+            value_header,
+            transform=ax.transAxes,
+            fontsize=label_fontsize,
+            fontweight="bold",
+            va="bottom",
+            ha="left",
+            clip_on=False,
+        )
+        for y_pos, (_, row) in enumerate(df.iterrows()):
+            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+            ax.text(
+                1.12,
+                y_pos,
+                label,
+                transform=trans,
+                fontsize=label_fontsize,
+                va="center",
+                ha="left",
+                clip_on=False,
+            )
+
+    ax1.invert_yaxis()
+    fig.tight_layout()
+    fig.subplots_adjust(right=0.78, wspace=0.8)
+    fig.savefig(filename, bbox_inches="tight")
+    plt.show()
