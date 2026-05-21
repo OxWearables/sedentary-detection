@@ -68,6 +68,76 @@ def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
     plt.close()
 
 
+def plot_paired_boxplots(
+    groups, metric_labels, title, filename, model_names, palette=None, show=False
+):
+    """groups: list of (DataFrame, label) tuples — one entry per comparison group."""
+    combined = []
+    for df, label in groups:
+        df = df.copy()
+        df["_group"] = label
+        combined.append(df)
+    df_all = pd.concat(combined, ignore_index=True)
+    df_all["model_label"] = df_all["model"].map(model_names)
+
+    metrics = list(metric_labels.keys())
+    group_labels = [label for _, label in groups]
+
+    if palette is None:
+        palette = dict(zip(group_labels, sns.color_palette("Set2", len(group_labels))))
+
+    sns.set_theme(style="whitegrid")
+
+    fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
+    if len(metrics) == 1:
+        axes = [axes]
+    fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
+
+    model_order = [model_names[m] for m in model_names]
+
+    for ax, metric in zip(axes, metrics):
+        sns.boxplot(
+            data=df_all,
+            x="model_label",
+            y=metric,
+            hue="_group",
+            order=model_order,
+            hue_order=group_labels,
+            palette=palette,
+            width=0.6,
+            showfliers=False,
+            ax=ax,
+        )
+        ax.set_title(metric_labels[metric], fontweight="bold")
+        ax.set_ylabel(metric_labels[metric])
+        ax.set_xlabel("")
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=8)
+        ax.legend_.remove()
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+    legend_patches = [
+        mpatches.Patch(facecolor=palette[label], label=label)
+        for label in group_labels
+    ]
+    fig.legend(
+        handles=legend_patches,
+        loc="lower center",
+        ncol=len(group_labels),
+        bbox_to_anchor=(0.5, -0.02),
+        frameon=False,
+        fontsize=11,
+    )
+
+    plt.tight_layout()
+
+    if show:
+        plt.show()
+
+    fig.savefig(filename, dpi=800, bbox_inches="tight")
+    plt.close()
+
+
 def plot_confusion_matrices(df, model_names, filename):
     _, axes = plt.subplots(2, 3, figsize=(8, 5), dpi=800)
 
