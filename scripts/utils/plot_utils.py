@@ -417,127 +417,19 @@ def plot_sedentary(
 
 
 def plot_equivalency(
-    plot_df,
+    groups,
     model_names,
     filename,
-    title=None,
-    xlabel="Mean Sedentary Time Difference [hrs/day] (90% CI)",
-    equivalence_bound=1,
+    xlabel="Mean Difference (90% CI)",
     markersize=2,
-    fontscale=0.7,
     label_fontsize=8,
-    figsize=(8, 3),
-    xticks=None,
+    figsize=None,
     show_values=True,
     value_header="Mean Difference (90% CI)",
     row_header="Algorithm",
 ):
-    def get_color(row):
-        if row["LL"] > equivalence_bound or row["UL"] < -equivalence_bound:
-            return "red"
-        elif row["LL"] < -equivalence_bound or row["UL"] > equivalence_bound:
-            return "orange"
-        else:
-            return "black"
+    """groups: list of (df, title, equivalence_bound, xticks) tuples."""
 
-    plot_df = plot_df.reset_index()
-    model_order = list(model_names.keys())
-    plot_df = plot_df.set_index("model").loc[model_order].reset_index()
-    plot_df["color"] = plot_df.apply(get_color, axis=1)
-
-    sns.set_style("white")
-    sns.set_context(font_scale=fontscale)
-    fig, ax = plt.subplots(figsize=figsize, dpi=800)
-
-    for _, row in plot_df.iterrows():
-        ax.errorbar(
-            x=row["mean"],
-            y=model_names[row["model"]],
-            xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
-            fmt="s",
-            color=row["color"],
-            capsize=2,
-            markersize=markersize,
-        )
-
-    ax.axvline(0, linestyle="--", color="grey")
-    ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
-    ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
-    ax.invert_yaxis()
-    if title is not None:
-        ax.set_title(title, fontsize=label_fontsize)
-    ax.set_xlabel(xlabel, fontsize=label_fontsize)
-    ax.tick_params(axis="y", labelsize=label_fontsize)
-    ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
-    ax.set_ylabel("")
-    if xticks is not None:
-        ax.set_xticks(xticks)
-
-    sns.despine(fig=fig, ax=ax, left=True)
-
-    if row_header is not None:
-        ax.text(
-            0,
-            1.05,
-            row_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="right",
-            clip_on=False,
-        )
-
-    if show_values:
-        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
-        ax.text(
-            1.08,
-            1.05,
-            value_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="left",
-            clip_on=False,
-        )
-        for y_pos, (_, row) in enumerate(plot_df.iterrows()):
-            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
-            ax.text(
-                1.08,
-                y_pos,
-                label,
-                transform=trans,
-                fontsize=label_fontsize,
-                va="center",
-                ha="left",
-                clip_on=False,
-            )
-
-    fig.tight_layout()
-    fig.subplots_adjust(right=0.72)
-    fig.savefig(filename)
-    plt.show()
-
-
-def plot_equivalency_comparison(
-    df_main,
-    df_sensitivity,
-    model_names,
-    filename,
-    title_main="24-hour analysis",
-    title_sensitivity="Waking hours analysis (08:00–22:00)",
-    xlabel="Mean Difference (90% CI)",
-    equivalence_bound_main=1,
-    equivalence_bound_sensitivity=1,
-    markersize=2,
-    label_fontsize=16,
-    figsize=(21, 6),
-    xticks_main=None,
-    xticks_sensitivity=None,
-    value_header="Mean Difference (90% CI)",
-    row_header="Algorithm",
-):
     def get_color(row, bound):
         if row["LL"] > bound or row["UL"] < -bound:
             return "red"
@@ -553,24 +445,17 @@ def plot_equivalency_comparison(
         df["color"] = df.apply(lambda r: get_color(r, bound), axis=1)
         return df
 
-    df_main = prep(df_main, equivalence_bound_main)
-    df_sensitivity = prep(df_sensitivity, equivalence_bound_sensitivity)
+    n = len(groups)
+    if figsize is None:
+        figsize = (8, 3) if n == 1 else (10.5 * n, 6)
 
     sns.set_style("white")
-    fig, (ax1, ax2) = plt.subplots(1, 2, sharey=True, figsize=figsize, dpi=800)
+    fig, axes = plt.subplots(1, n, sharey=True, figsize=figsize, dpi=800)
+    if n == 1:
+        axes = [axes]
 
-    panels = [
-        (ax1, df_main, equivalence_bound_main, title_main, xticks_main, True),
-        (
-            ax2,
-            df_sensitivity,
-            equivalence_bound_sensitivity,
-            title_sensitivity,
-            xticks_sensitivity,
-            False,
-        ),
-    ]
-    for ax, df, bound, title, xticks, show_yticklabels in panels:
+    for idx, (ax, (df, title, bound, xticks)) in enumerate(zip(axes, groups)):
+        df = prep(df, bound)
         for _, row in df.iterrows():
             ax.errorbar(
                 x=row["mean"],
@@ -584,68 +469,64 @@ def plot_equivalency_comparison(
         ax.axvline(0, linestyle="--", color="grey")
         ax.axvline(bound, linestyle="--", color="darkgrey")
         ax.axvline(-bound, linestyle="--", color="darkgrey")
-        ax.text(
-            0.5,
-            1.12,
-            title,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="center",
-            clip_on=False,
-        )
-        ax.set_xlabel(xlabel, fontsize=label_fontsize)
-        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
-        ax.set_ylabel("")
-        if xticks is not None:
-            ax.set_xticks(xticks)
-        if show_yticklabels:
-            ax.tick_params(axis="y", labelsize=label_fontsize, pad=10)
-        else:
-            ax.tick_params(axis="y", left=False)
-        sns.despine(ax=ax, left=True)
-
-        if show_yticklabels and row_header:
+        ax.invert_yaxis()
+        if title is not None:
             ax.text(
-                0,
-                1.05,
-                row_header,
+                0.5,
+                1.18,
+                title,
                 transform=ax.transAxes,
                 fontsize=label_fontsize,
                 fontweight="bold",
                 va="bottom",
-                ha="right",
+                ha="center",
                 clip_on=False,
             )
+        ax.set_xlabel(xlabel, fontsize=label_fontsize)
+        ax.set_ylabel("")
+        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
+        if idx == 0:
+            ax.tick_params(axis="y", labelsize=label_fontsize, pad=20)
+            if row_header:
+                ax.text(0, 1.05, row_header, transform=ax.transAxes,
+                        fontsize=label_fontsize, fontweight="bold",
+                        va="bottom", ha="right", clip_on=False)
+        else:
+            ax.tick_params(axis="y", left=False)
+        if xticks is not None:
+            ax.set_xticks(xticks)
+        sns.despine(ax=ax, left=True)
 
-        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
-        ax.text(
-            1.12,
-            1.05,
-            value_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="left",
-            clip_on=False,
-        )
-        for y_pos, (_, row) in enumerate(df.iterrows()):
-            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+        if show_values:
+            trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
             ax.text(
-                1.12,
-                y_pos,
-                label,
-                transform=trans,
+                1.08,
+                1.05,
+                value_header,
+                transform=ax.transAxes,
                 fontsize=label_fontsize,
-                va="center",
+                fontweight="bold",
+                va="bottom",
                 ha="left",
                 clip_on=False,
             )
+            for y_pos, (_, row) in enumerate(df.iterrows()):
+                label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+                ax.text(
+                    1.08,
+                    y_pos,
+                    label,
+                    transform=trans,
+                    fontsize=label_fontsize,
+                    va="center",
+                    ha="left",
+                    clip_on=False,
+                )
 
-    ax1.invert_yaxis()
     fig.tight_layout()
-    fig.subplots_adjust(right=0.78, wspace=0.8)
-    fig.savefig(filename, bbox_inches="tight")
+    if n > 1:
+        fig.subplots_adjust(right=0.72, wspace=1.2)
+    else:
+        fig.subplots_adjust(right=0.72)
+    fig.savefig(filename)
     plt.show()
