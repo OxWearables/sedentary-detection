@@ -15,63 +15,22 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
+OVERALL_COLOR = (0.4, 0.4, 0.4)
 
 
-def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
-    metrics = metric_labels.keys()
-
-    sns.set_theme(style="whitegrid", palette="husl")
-
-    fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
-    fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
-
-    for ax, metric in zip(axes, metrics):
-        sns.boxplot(
-            data=df,
-            x="model",
-            y=metric,
-            hue="model",
-            width=0.5,
-            dodge=False,
-            showfliers=False,
-            ax=ax,
-        )
-        ax.set_title(metric_labels[metric], fontweight="bold")
-        ax.set_ylabel(metric_labels[metric])
-        ax.set_xlabel("")
-        ax.set_xticklabels([])
-        ax.legend_ = None
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-
-    palette = sns.color_palette("husl", len(df["model"].unique()))
-    unique_models = df["model"].unique()
-    legend_patches = [
-        sns.mpl.patches.Patch(facecolor=palette[i], label=model_names[model])
-        for i, model in enumerate(unique_models)
-    ]
-    fig.legend(
-        handles=legend_patches,
-        loc="lower center",
-        ncol=6,
-        bbox_to_anchor=(0.5, -0.08),
-        frameon=False,
-        fontsize=12,
-    )
-
-    plt.tight_layout()
-
-    if show:
-        plt.show()
-
-    fig.savefig(filename, dpi=800, bbox_inches="tight")
-    plt.close()
-
-
-def plot_paired_boxplots(
-    groups, metric_labels, title, filename, model_names, palette=None, show=False
+def plot_boxplots(
+    groups,
+    metric_labels,
+    title,
+    filename,
+    model_names,
+    palette=None,
+    show=False,
 ):
-    """groups: list of (DataFrame, label) tuples — one entry per comparison group."""
+    """groups: list of (DataFrame, label) tuples.
+    Single group  → per-model husl colours, no legend.
+    Multiple groups → per-group Set2 colours, legend with group labels.
+    """
     combined = []
     for df, label in groups:
         df = df.copy()
@@ -82,13 +41,26 @@ def plot_paired_boxplots(
 
     metrics = list(metric_labels.keys())
     group_labels = [label for _, label in groups]
+    n_groups = len(groups)
+    model_order = [model_names[m] for m in model_names]
 
-    if palette is None:
-        non_overall = [l for l in group_labels if l != "Overall"]
-        colors = sns.color_palette("Set2", len(non_overall))
-        palette = {l: c for l, c in zip(non_overall, colors)}
-        if "Overall" in group_labels:
-            palette["Overall"] = OVERALL_COLOR
+    if n_groups == 1:
+        pal = sns.color_palette("husl", len(model_order))
+        hue_col = "model_label"
+        hue_order = model_order
+        plot_palette = {m: c for m, c in zip(model_order, pal)}
+        dodge = False
+    else:
+        if palette is None:
+            non_overall = [l for l in group_labels if l != "Overall"]
+            colors = sns.color_palette("Set2", len(non_overall))
+            palette = {l: c for l, c in zip(non_overall, colors)}
+            if "Overall" in group_labels:
+                palette["Overall"] = OVERALL_COLOR
+        hue_col = "_group"
+        hue_order = group_labels
+        plot_palette = palette
+        dodge = True
 
     sns.set_theme(style="whitegrid")
 
@@ -105,42 +77,45 @@ def plot_paired_boxplots(
     if title:
         fig.suptitle(title, fontsize=16, fontweight="bold", y=1.02)
 
-    model_order = [model_names[m] for m in model_names]
-
     for ax, metric in zip(axes, metrics):
         sns.boxplot(
             data=df_all,
             x="model_label",
             y=metric,
-            hue="_group",
+            hue=hue_col,
             order=model_order,
-            hue_order=group_labels,
-            palette=palette,
-            width=0.6,
+            hue_order=hue_order,
+            palette=plot_palette,
+            width=0.5 if n_groups == 1 else 0.6,
             showfliers=False,
+            dodge=dodge,
             ax=ax,
         )
         ax.set_title(metric_labels[metric], fontweight="bold", fontsize=15)
         ax.set_ylabel(metric_labels[metric], fontsize=14)
         ax.set_xlabel("")
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=14)
-        ax.legend_.remove()
+        if ax.legend_:
+            ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-    legend_patches = [
-        mpatches.Patch(facecolor=palette[label], label=label) for label in group_labels
-    ]
-    fig.legend(
-        handles=legend_patches,
-        loc="lower center",
-        ncol=len(group_labels),
-        bbox_to_anchor=(0.5, 0.0),
-        frameon=False,
-        fontsize=12,
-    )
-
-    plt.tight_layout(rect=[0, 0.06, 1, 1])
+    if n_groups > 1:
+        legend_patches = [
+            mpatches.Patch(facecolor=plot_palette[label], label=label)
+            for label in group_labels
+        ]
+        fig.legend(
+            handles=legend_patches,
+            loc="lower center",
+            ncol=len(group_labels),
+            bbox_to_anchor=(0.5, 0.0),
+            frameon=False,
+            fontsize=12,
+        )
+        plt.tight_layout(rect=[0, 0.06, 1, 1])
+    else:
+        plt.tight_layout()
 
     if show:
         plt.show()
