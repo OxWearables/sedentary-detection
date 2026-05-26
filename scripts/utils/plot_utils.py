@@ -469,7 +469,6 @@ def plot_equivalency(
         ax.axvline(0, linestyle="--", color="grey")
         ax.axvline(bound, linestyle="--", color="darkgrey")
         ax.axvline(-bound, linestyle="--", color="darkgrey")
-        ax.invert_yaxis()
         if title is not None:
             ax.text(
                 0.5,
@@ -523,6 +522,7 @@ def plot_equivalency(
                     clip_on=False,
                 )
 
+    axes[0].invert_yaxis()
     fig.tight_layout()
     if n > 1:
         fig.subplots_adjust(right=0.72, wspace=1.2)
