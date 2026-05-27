@@ -15,7 +15,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
-OVERALL_COLOR = (0.4, 0.4, 0.4)
+OVERALL_COLOR = 'dimgrey'
 
 
 def plot_boxplots(
@@ -92,9 +92,10 @@ def plot_boxplots(
             ax=ax,
         )
         ax.set_title(metric_labels[metric], fontweight="bold", fontsize=15)
-        ax.set_ylabel(metric_labels[metric], fontsize=14)
+        ax.set_ylabel(metric_labels[metric], fontsize=16)
         ax.set_xlabel("")
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=14)
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
+        ax.tick_params(axis='y', labelsize=16)
         if ax.legend_:
             ax.legend_.remove()
         ax.spines["top"].set_visible(False)
@@ -111,7 +112,7 @@ def plot_boxplots(
             ncol=len(group_labels),
             bbox_to_anchor=(0.5, 0.0),
             frameon=False,
-            fontsize=12,
+            fontsize=16,
         )
         plt.tight_layout(rect=[0, 0.06, 1, 1])
     else:
