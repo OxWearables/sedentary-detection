@@ -16,7 +16,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
-OVERALL_COLOR = "#888888"
+OVERALL_COLOR = 'dimgrey'
 
 
 def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
