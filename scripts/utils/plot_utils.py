@@ -16,7 +16,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
-OVERALL_COLOR = 'dimgrey'
+OVERALL_COLOR = "dimgrey"
 
 
 def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
@@ -27,12 +27,16 @@ def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
     fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
     fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
 
+    model_order = list(model_names.keys())
+
     for ax, metric in zip(axes, metrics):
         sns.boxplot(
             data=df,
             x="model",
             y=metric,
             hue="model",
+            order=model_order,
+            hue_order=model_order,
             width=0.5,
             dodge=False,
             showfliers=False,
@@ -46,11 +50,10 @@ def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-    palette = sns.color_palette("husl", len(df["model"].unique()))
-    unique_models = df["model"].unique()
+    palette = sns.color_palette("husl", len(model_order))
     legend_patches = [
         sns.mpl.patches.Patch(facecolor=palette[i], label=model_names[model])
-        for i, model in enumerate(unique_models)
+        for i, model in enumerate(model_order)
     ]
     fig.legend(
         handles=legend_patches,
@@ -126,7 +129,7 @@ def plot_paired_boxplots(
         ax.set_ylabel(metric_labels[metric], fontsize=16)
         ax.set_xlabel("")
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
-        ax.tick_params(axis='y', labelsize=16)
+        ax.tick_params(axis="y", labelsize=16)
         ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -417,37 +420,42 @@ def plot_sedentary(
 
 
 def plot_equivalency(
-    plot_df,
+    groups,
     model_names,
     filename,
-    title=None,
-    xlabel="Mean Sedentary Time Difference [hrs/day] (90% CI)",
-    equivalence_bound=1,
+    xlabel="Mean Difference (90% CI)",
     markersize=2,
-    fontscale=0.7,
     label_fontsize=8,
-    figsize=(8, 3),
-    xticks=None,
+    figsize=None,
     show_values=True,
     value_header="Mean Difference (90% CI)",
     row_header="Algorithm",
 ):
-    def get_color(row):
-        if row["LL"] > equivalence_bound or row["UL"] < -equivalence_bound:
+    """groups: list of (df, title, equivalence_bound, xticks) tuples."""
+
+    def get_color(row, bound):
+        if row["LL"] > bound or row["UL"] < -bound:
             return "red"
-        elif row["LL"] < -equivalence_bound or row["UL"] > equivalence_bound:
+        elif row["LL"] < -bound or row["UL"] > bound:
             return "orange"
         else:
             return "black"
 
-    plot_df = plot_df.reset_index()
-    model_order = list(model_names.keys())
-    plot_df = plot_df.set_index("model").loc[model_order].reset_index()
-    plot_df["color"] = plot_df.apply(get_color, axis=1)
+    def prep(df, bound):
+        df = df.reset_index()
+        model_order = list(model_names.keys())
+        df = df.set_index("model").loc[model_order].reset_index()
+        df["color"] = df.apply(lambda r: get_color(r, bound), axis=1)
+        return df
+
+    n = len(groups)
+    if figsize is None:
+        figsize = (8, 3) if n == 1 else (10.5 * n, 6)
 
     sns.set_style("white")
-    sns.set_context(font_scale=fontscale)
-    fig, ax = plt.subplots(figsize=figsize, dpi=800)
+    fig, axes = plt.subplots(1, n, sharey=True, figsize=figsize, dpi=800)
+    if n == 1:
+        axes = [axes]
 
     for _, row in plot_df.iterrows():
         ax.errorbar(
@@ -514,95 +522,11 @@ def plot_equivalency(
                 clip_on=False,
             )
 
+    axes[0].invert_yaxis()
     fig.tight_layout()
-    fig.subplots_adjust(right=0.72)
-    fig.savefig(filename)
-
-
-def plot_subgroup_boxplots(
-    df_results,
-    stratify_var,
-    category_order,
-    category_labels,
-    var_label,
-    metrics,
-    metric_labels,
-    models,
-    model_names,
-    filename,
-    figsize=None,
-):
-    n_metrics = len(metrics)
-    n_cats = len(category_order)
-    cat_palette = sns.color_palette("Set2", n_cats)
-
-    df_plot = df_results[
-        df_results["model"].isin(models) & df_results[stratify_var].isin(category_order)
-    ].copy()
-    df_plot["model_name"] = df_plot["model"].map(model_names)
-
-    overall_df = df_results[df_results["model"].isin(models)].copy()
-    overall_df["model_name"] = overall_df["model"].map(model_names)
-    overall_df[stratify_var] = "Overall"
-    df_plot = pd.concat([df_plot, overall_df], ignore_index=True)
-
-    model_name_order = [model_names[m] for m in models]
-    hue_order_ext = list(category_order) + ["Overall"]
-    palette_ext = list(cat_palette) + [OVERALL_COLOR]
-
-    if n_metrics == 4:
-        nrows, ncols = 2, 2
+    if n > 1:
+        fig.subplots_adjust(right=0.72, wspace=1.2)
     else:
-        nrows, ncols = 1, n_metrics
-
-    if figsize is None:
-        figsize = (5.5 * ncols, 4.5 * nrows)
-
-    fig, axes = plt.subplots(nrows, ncols, figsize=figsize, dpi=150)
-    axes = np.array(axes).flatten()
-
-    for col_idx, metric in enumerate(metrics):
-        ax = axes[col_idx]
-        sns.boxplot(
-            data=df_plot,
-            x="model_name",
-            y=metric,
-            hue=stratify_var,
-            hue_order=hue_order_ext,
-            order=model_name_order,
-            palette=palette_ext,
-            width=0.6,
-            showfliers=False,
-            ax=ax,
-        )
-        ax.set_title(metric_labels.get(metric, metric), fontweight="bold", fontsize=9)
-        ax.set_xlabel("")
-        ax.set_ylabel(metric_labels.get(metric, metric), fontsize=8)
-        ymin, ymax = ax.get_ylim()
-        pad = (ymax - ymin) * 0.20
-        ax.set_ylim(max(0, ymin - pad), min(1, ymax + pad))
-        ax.set_xticklabels(model_name_order, rotation=35, ha="right", fontsize=7.5)
-        ax.get_legend().remove()
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-        ax.grid(False)
-
-    cat_labels_ext = [category_labels.get(c, str(c)) for c in category_order] + [
-        "Overall"
-    ]
-    legend_patches = [
-        mpatches.Patch(facecolor=palette_ext[i], label=cat_labels_ext[i])
-        for i in range(len(hue_order_ext))
-    ]
-    fig.legend(
-        handles=legend_patches,
-        loc="lower center",
-        ncol=len(hue_order_ext),
-        bbox_to_anchor=(0.5, 0.0),
-        frameon=False,
-        fontsize=9,
-    )
-
-    plt.tight_layout(rect=[0.0, 0.07, 1.0, 1.0])
-    fig.savefig(filename, dpi=150, bbox_inches="tight")
-    plt.close()
+        fig.subplots_adjust(right=0.72)
+    fig.savefig(filename)
+    plt.show()
