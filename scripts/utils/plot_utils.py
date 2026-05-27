@@ -6,6 +6,7 @@ from glob import glob
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, time
+import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 import matplotlib.transforms as mtransforms
 from pandas.plotting import register_matplotlib_converters
@@ -15,7 +16,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
-OVERALL_COLOR = 'dimgrey'
+OVERALL_COLOR = "dimgrey"
 
 
 def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
@@ -128,7 +129,7 @@ def plot_paired_boxplots(
         ax.set_ylabel(metric_labels[metric], fontsize=16)
         ax.set_xlabel("")
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
-        ax.tick_params(axis='y', labelsize=16)
+        ax.tick_params(axis="y", labelsize=16)
         ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -456,73 +457,70 @@ def plot_equivalency(
     if n == 1:
         axes = [axes]
 
-    for idx, (ax, (df, title, bound, xticks)) in enumerate(zip(axes, groups)):
-        df = prep(df, bound)
-        for _, row in df.iterrows():
-            ax.errorbar(
-                x=row["mean"],
-                y=model_names[row["model"]],
-                xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
-                fmt="s",
-                color=row["color"],
-                capsize=2,
-                markersize=markersize,
-            )
-        ax.axvline(0, linestyle="--", color="grey")
-        ax.axvline(bound, linestyle="--", color="darkgrey")
-        ax.axvline(-bound, linestyle="--", color="darkgrey")
-        if title is not None:
-            ax.text(
-                0.5,
-                1.18,
-                title,
-                transform=ax.transAxes,
-                fontsize=label_fontsize,
-                fontweight="bold",
-                va="bottom",
-                ha="center",
-                clip_on=False,
-            )
-        ax.set_xlabel(xlabel, fontsize=label_fontsize)
-        ax.set_ylabel("")
-        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
-        if idx == 0:
-            ax.tick_params(axis="y", labelsize=label_fontsize, pad=20)
-            if row_header:
-                ax.text(0, 1.05, row_header, transform=ax.transAxes,
-                        fontsize=label_fontsize, fontweight="bold",
-                        va="bottom", ha="right", clip_on=False)
-        else:
-            ax.tick_params(axis="y", left=False)
-        if xticks is not None:
-            ax.set_xticks(xticks)
-        sns.despine(ax=ax, left=True)
+    for _, row in plot_df.iterrows():
+        ax.errorbar(
+            x=row["mean"],
+            y=model_names[row["model"]],
+            xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
+            fmt="s",
+            color=row["color"],
+            capsize=2,
+            markersize=markersize,
+        )
 
-        if show_values:
-            trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
+    ax.axvline(0, linestyle="--", color="grey")
+    ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
+    ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
+    ax.invert_yaxis()
+    if title is not None:
+        ax.set_title(title, fontsize=label_fontsize)
+    ax.set_xlabel(xlabel, fontsize=label_fontsize)
+    ax.tick_params(axis="y", labelsize=label_fontsize)
+    ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
+    ax.set_ylabel("")
+    if xticks is not None:
+        ax.set_xticks(xticks)
+
+    sns.despine(fig=fig, ax=ax, left=True)
+
+    if row_header is not None:
+        ax.text(
+            0,
+            1.05,
+            row_header,
+            transform=ax.transAxes,
+            fontsize=label_fontsize,
+            fontweight="bold",
+            va="bottom",
+            ha="right",
+            clip_on=False,
+        )
+
+    if show_values:
+        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
+        ax.text(
+            1.08,
+            1.05,
+            value_header,
+            transform=ax.transAxes,
+            fontsize=label_fontsize,
+            fontweight="bold",
+            va="bottom",
+            ha="left",
+            clip_on=False,
+        )
+        for y_pos, (_, row) in enumerate(plot_df.iterrows()):
+            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
             ax.text(
                 1.08,
-                1.05,
-                value_header,
-                transform=ax.transAxes,
+                y_pos,
+                label,
+                transform=trans,
                 fontsize=label_fontsize,
-                fontweight="bold",
-                va="bottom",
+                va="center",
                 ha="left",
                 clip_on=False,
             )
-            for y_pos, (_, row) in enumerate(df.iterrows()):
-                label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
-                ax.text(
-                    1.08,
-                    y_pos,
-                    label,
-                    transform=trans,
-                    fontsize=label_fontsize,
-                    va="center",
-                    ha="left",
-                    clip_on=False,
-                )
 
     axes[0].invert_yaxis()
     fig.tight_layout()
