@@ -6,6 +6,7 @@ from glob import glob
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, time
+import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 import matplotlib.transforms as mtransforms
 from pandas.plotting import register_matplotlib_converters
@@ -15,6 +16,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
+OVERALL_COLOR = 'dimgrey'
 
 
 def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
@@ -121,9 +123,10 @@ def plot_paired_boxplots(
             ax=ax,
         )
         ax.set_title(metric_labels[metric], fontweight="bold", fontsize=15)
-        ax.set_ylabel(metric_labels[metric], fontsize=14)
+        ax.set_ylabel(metric_labels[metric], fontsize=16)
         ax.set_xlabel("")
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=14)
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
+        ax.tick_params(axis='y', labelsize=16)
         ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -137,7 +140,7 @@ def plot_paired_boxplots(
         ncol=len(group_labels),
         bbox_to_anchor=(0.5, 0.0),
         frameon=False,
-        fontsize=12,
+        fontsize=16,
     )
 
     plt.tight_layout(rect=[0, 0.06, 1, 1])
@@ -474,7 +477,8 @@ def plot_equivalency(
 
     if row_header is not None:
         ax.text(
-            0, 1.05,
+            0,
+            1.05,
             row_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -487,7 +491,8 @@ def plot_equivalency(
     if show_values:
         trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
         ax.text(
-            1.08, 1.05,
+            1.08,
+            1.05,
             value_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -499,7 +504,8 @@ def plot_equivalency(
         for y_pos, (_, row) in enumerate(plot_df.iterrows()):
             label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
             ax.text(
-                1.08, y_pos,
+                1.08,
+                y_pos,
                 label,
                 transform=trans,
                 fontsize=label_fontsize,
@@ -511,3 +517,92 @@ def plot_equivalency(
     fig.tight_layout()
     fig.subplots_adjust(right=0.72)
     fig.savefig(filename)
+
+
+def plot_subgroup_boxplots(
+    df_results,
+    stratify_var,
+    category_order,
+    category_labels,
+    var_label,
+    metrics,
+    metric_labels,
+    models,
+    model_names,
+    filename,
+    figsize=None,
+):
+    n_metrics = len(metrics)
+    n_cats = len(category_order)
+    cat_palette = sns.color_palette("Set2", n_cats)
+
+    df_plot = df_results[
+        df_results["model"].isin(models) & df_results[stratify_var].isin(category_order)
+    ].copy()
+    df_plot["model_name"] = df_plot["model"].map(model_names)
+
+    overall_df = df_results[df_results["model"].isin(models)].copy()
+    overall_df["model_name"] = overall_df["model"].map(model_names)
+    overall_df[stratify_var] = "Overall"
+    df_plot = pd.concat([df_plot, overall_df], ignore_index=True)
+
+    model_name_order = [model_names[m] for m in models]
+    hue_order_ext = list(category_order) + ["Overall"]
+    palette_ext = list(cat_palette) + [OVERALL_COLOR]
+
+    if n_metrics == 4:
+        nrows, ncols = 2, 2
+    else:
+        nrows, ncols = 1, n_metrics
+
+    if figsize is None:
+        figsize = (5.5 * ncols, 4.5 * nrows)
+
+    fig, axes = plt.subplots(nrows, ncols, figsize=figsize, dpi=150)
+    axes = np.array(axes).flatten()
+
+    for col_idx, metric in enumerate(metrics):
+        ax = axes[col_idx]
+        sns.boxplot(
+            data=df_plot,
+            x="model_name",
+            y=metric,
+            hue=stratify_var,
+            hue_order=hue_order_ext,
+            order=model_name_order,
+            palette=palette_ext,
+            width=0.6,
+            showfliers=False,
+            ax=ax,
+        )
+        ax.set_title(metric_labels.get(metric, metric), fontweight="bold", fontsize=9)
+        ax.set_xlabel("")
+        ax.set_ylabel(metric_labels.get(metric, metric), fontsize=8)
+        ymin, ymax = ax.get_ylim()
+        pad = (ymax - ymin) * 0.20
+        ax.set_ylim(max(0, ymin - pad), min(1, ymax + pad))
+        ax.set_xticklabels(model_name_order, rotation=35, ha="right", fontsize=7.5)
+        ax.get_legend().remove()
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(False)
+
+    cat_labels_ext = [category_labels.get(c, str(c)) for c in category_order] + [
+        "Overall"
+    ]
+    legend_patches = [
+        mpatches.Patch(facecolor=palette_ext[i], label=cat_labels_ext[i])
+        for i in range(len(hue_order_ext))
+    ]
+    fig.legend(
+        handles=legend_patches,
+        loc="lower center",
+        ncol=len(hue_order_ext),
+        bbox_to_anchor=(0.5, 0.0),
+        frameon=False,
+        fontsize=9,
+    )
+
+    plt.tight_layout(rect=[0.0, 0.07, 1.0, 1.0])
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close()
