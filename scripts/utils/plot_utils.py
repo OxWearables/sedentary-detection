@@ -428,72 +428,74 @@ def plot_equivalency(
     if n == 1:
         axes = [axes]
 
-    for _, row in plot_df.iterrows():
-        ax.errorbar(
-            x=row["mean"],
-            y=model_names[row["model"]],
-            xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
-            fmt="s",
-            color=row["color"],
-            capsize=2,
-            markersize=markersize,
-        )
+    for ax, (df, title, equivalence_bound, xticks) in zip(axes, groups):
+        plot_df = prep(df, equivalence_bound)
 
-    ax.axvline(0, linestyle="--", color="grey")
-    ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
-    ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
-    ax.invert_yaxis()
-    if title is not None:
-        ax.set_title(title, fontsize=label_fontsize)
-    ax.set_xlabel(xlabel, fontsize=label_fontsize)
-    ax.tick_params(axis="y", labelsize=label_fontsize)
-    ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
-    ax.set_ylabel("")
-    if xticks is not None:
-        ax.set_xticks(xticks)
+        for _, row in plot_df.iterrows():
+            ax.errorbar(
+                x=row["mean"],
+                y=model_names[row["model"]],
+                xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
+                fmt="s",
+                color=row["color"],
+                capsize=2,
+                markersize=markersize,
+            )
 
-    sns.despine(fig=fig, ax=ax, left=True)
+        ax.axvline(0, linestyle="--", color="grey")
+        ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
+        ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
+        ax.invert_yaxis()
+        if title is not None:
+            ax.set_title(title, fontsize=label_fontsize)
+        ax.set_xlabel(xlabel, fontsize=label_fontsize)
+        ax.tick_params(axis="y", labelsize=label_fontsize)
+        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
+        ax.set_ylabel("")
+        if xticks is not None:
+            ax.set_xticks(xticks)
 
-    if row_header is not None:
-        ax.text(
-            0,
-            1.05,
-            row_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="right",
-            clip_on=False,
-        )
+        sns.despine(fig=fig, ax=ax, left=True)
 
-    if show_values:
-        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
-        ax.text(
-            1.08,
-            1.05,
-            value_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="left",
-            clip_on=False,
-        )
-        for y_pos, (_, row) in enumerate(plot_df.iterrows()):
-            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+        if row_header is not None:
             ax.text(
-                1.08,
-                y_pos,
-                label,
-                transform=trans,
+                0,
+                1.05,
+                row_header,
+                transform=ax.transAxes,
                 fontsize=label_fontsize,
-                va="center",
-                ha="left",
+                fontweight="bold",
+                va="bottom",
+                ha="right",
                 clip_on=False,
             )
 
-    axes[0].invert_yaxis()
+        if show_values:
+            trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
+            ax.text(
+                1.08,
+                1.05,
+                value_header,
+                transform=ax.transAxes,
+                fontsize=label_fontsize,
+                fontweight="bold",
+                va="bottom",
+                ha="left",
+                clip_on=False,
+            )
+            for y_pos, (_, row) in enumerate(plot_df.iterrows()):
+                label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+                ax.text(
+                    1.08,
+                    y_pos,
+                    label,
+                    transform=trans,
+                    fontsize=label_fontsize,
+                    va="center",
+                    ha="left",
+                    clip_on=False,
+                )
+
     fig.tight_layout()
     if n > 1:
         fig.subplots_adjust(right=0.72, wspace=1.2)
