@@ -428,7 +428,7 @@ def plot_equivalency(
     if n == 1:
         axes = [axes]
 
-    for ax, (df, title, equivalence_bound, xticks) in zip(axes, groups):
+    for i, (ax, (df, title, equivalence_bound, xticks)) in enumerate(zip(axes, groups)):
         plot_df = prep(df, equivalence_bound)
 
         for _, row in plot_df.iterrows():
@@ -445,7 +445,6 @@ def plot_equivalency(
         ax.axvline(0, linestyle="--", color="grey")
         ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
         ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
-        ax.invert_yaxis()
         if title is not None:
             ax.set_title(title, fontsize=label_fontsize)
         ax.set_xlabel(xlabel, fontsize=label_fontsize)
@@ -457,7 +456,7 @@ def plot_equivalency(
 
         sns.despine(fig=fig, ax=ax, left=True)
 
-        if row_header is not None:
+        if row_header is not None and i == 0:
             ax.text(
                 0,
                 1.05,
@@ -496,6 +495,7 @@ def plot_equivalency(
                     clip_on=False,
                 )
 
+    axes[0].invert_yaxis()
     fig.tight_layout()
     if n > 1:
         fig.subplots_adjust(right=0.72, wspace=1.2)
