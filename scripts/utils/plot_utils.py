@@ -19,64 +19,19 @@ LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
 OVERALL_COLOR = "dimgrey"
 
 
-def plot_boxplots(df, metric_labels, title, filename, model_names, show=False):
-    metrics = metric_labels.keys()
-
-    sns.set_theme(style="whitegrid", palette="husl")
-
-    fig, axes = plt.subplots(1, len(metrics), figsize=(5 * len(metrics), 6))
-    fig.suptitle(title, fontsize=14, fontweight="bold", y=1.02)
-
-    model_order = list(model_names.keys())
-
-    for ax, metric in zip(axes, metrics):
-        sns.boxplot(
-            data=df,
-            x="model",
-            y=metric,
-            hue="model",
-            order=model_order,
-            hue_order=model_order,
-            width=0.5,
-            dodge=False,
-            showfliers=False,
-            ax=ax,
-        )
-        ax.set_title(metric_labels[metric], fontweight="bold")
-        ax.set_ylabel(metric_labels[metric])
-        ax.set_xlabel("")
-        ax.set_xticklabels([])
-        ax.legend_ = None
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-
-    palette = sns.color_palette("husl", len(model_order))
-    legend_patches = [
-        sns.mpl.patches.Patch(facecolor=palette[i], label=model_names[model])
-        for i, model in enumerate(model_order)
-    ]
-    fig.legend(
-        handles=legend_patches,
-        loc="lower center",
-        ncol=6,
-        bbox_to_anchor=(0.5, -0.08),
-        frameon=False,
-        fontsize=12,
-    )
-
-    plt.tight_layout()
-
-    if show:
-        plt.show()
-
-    fig.savefig(filename, dpi=800, bbox_inches="tight")
-    plt.close()
-
-
-def plot_paired_boxplots(
-    groups, metric_labels, title, filename, model_names, palette=None, show=False
+def plot_boxplots(
+    groups,
+    metric_labels,
+    title,
+    filename,
+    model_names,
+    palette=None,
+    show=False,
 ):
-    """groups: list of (DataFrame, label) tuples — one entry per comparison group."""
+    """groups: list of (DataFrame, label) tuples.
+    Single group  → per-model husl colours, no legend.
+    Multiple groups → per-group Set2 colours, legend with group labels.
+    """
     combined = []
     for df, label in groups:
         df = df.copy()
@@ -87,13 +42,26 @@ def plot_paired_boxplots(
 
     metrics = list(metric_labels.keys())
     group_labels = [label for _, label in groups]
+    n_groups = len(groups)
+    model_order = [model_names[m] for m in model_names]
 
-    if palette is None:
-        non_overall = [l for l in group_labels if l != "Overall"]
-        colors = sns.color_palette("Set2", len(non_overall))
-        palette = {l: c for l, c in zip(non_overall, colors)}
-        if "Overall" in group_labels:
-            palette["Overall"] = OVERALL_COLOR
+    if n_groups == 1:
+        pal = sns.color_palette("husl", len(model_order))
+        hue_col = "model_label"
+        hue_order = model_order
+        plot_palette = {m: c for m, c in zip(model_order, pal)}
+        dodge = False
+    else:
+        if palette is None:
+            non_overall = [l for l in group_labels if l != "Overall"]
+            colors = sns.color_palette("Set2", len(non_overall))
+            palette = {l: c for l, c in zip(non_overall, colors)}
+            if "Overall" in group_labels:
+                palette["Overall"] = OVERALL_COLOR
+        hue_col = "_group"
+        hue_order = group_labels
+        plot_palette = palette
+        dodge = True
 
     sns.set_theme(style="whitegrid")
 
@@ -110,19 +78,18 @@ def plot_paired_boxplots(
     if title:
         fig.suptitle(title, fontsize=16, fontweight="bold", y=1.02)
 
-    model_order = [model_names[m] for m in model_names]
-
     for ax, metric in zip(axes, metrics):
         sns.boxplot(
             data=df_all,
             x="model_label",
             y=metric,
-            hue="_group",
+            hue=hue_col,
             order=model_order,
-            hue_order=group_labels,
-            palette=palette,
-            width=0.6,
+            hue_order=hue_order,
+            palette=plot_palette,
+            width=0.5 if n_groups == 1 else 0.6,
             showfliers=False,
+            dodge=dodge,
             ax=ax,
         )
         ax.set_title(metric_labels[metric], fontweight="bold", fontsize=15)
@@ -130,23 +97,27 @@ def plot_paired_boxplots(
         ax.set_xlabel("")
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
         ax.tick_params(axis="y", labelsize=16)
-        ax.legend_.remove()
+        if ax.legend_:
+            ax.legend_.remove()
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
-    legend_patches = [
-        mpatches.Patch(facecolor=palette[label], label=label) for label in group_labels
-    ]
-    fig.legend(
-        handles=legend_patches,
-        loc="lower center",
-        ncol=len(group_labels),
-        bbox_to_anchor=(0.5, 0.0),
-        frameon=False,
-        fontsize=16,
-    )
-
-    plt.tight_layout(rect=[0, 0.06, 1, 1])
+    if n_groups > 1:
+        legend_patches = [
+            mpatches.Patch(facecolor=plot_palette[label], label=label)
+            for label in group_labels
+        ]
+        fig.legend(
+            handles=legend_patches,
+            loc="lower center",
+            ncol=len(group_labels),
+            bbox_to_anchor=(0.5, 0.0),
+            frameon=False,
+            fontsize=16,
+        )
+        plt.tight_layout(rect=[0, 0.06, 1, 1])
+    else:
+        plt.tight_layout()
 
     if show:
         plt.show()
@@ -457,70 +428,82 @@ def plot_equivalency(
     if n == 1:
         axes = [axes]
 
-    for _, row in plot_df.iterrows():
-        ax.errorbar(
-            x=row["mean"],
-            y=model_names[row["model"]],
-            xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
-            fmt="s",
-            color=row["color"],
-            capsize=2,
-            markersize=markersize,
-        )
+    for i, (ax, (df, title, equivalence_bound, xticks)) in enumerate(zip(axes, groups)):
+        plot_df = prep(df, equivalence_bound)
 
-    ax.axvline(0, linestyle="--", color="grey")
-    ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
-    ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
-    ax.invert_yaxis()
-    if title is not None:
-        ax.set_title(title, fontsize=label_fontsize)
-    ax.set_xlabel(xlabel, fontsize=label_fontsize)
-    ax.tick_params(axis="y", labelsize=label_fontsize)
-    ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
-    ax.set_ylabel("")
-    if xticks is not None:
-        ax.set_xticks(xticks)
+        for _, row in plot_df.iterrows():
+            ax.errorbar(
+                x=row["mean"],
+                y=model_names[row["model"]],
+                xerr=[[row["mean"] - row["LL"]], [row["UL"] - row["mean"]]],
+                fmt="s",
+                color=row["color"],
+                capsize=2,
+                markersize=markersize,
+            )
 
-    sns.despine(fig=fig, ax=ax, left=True)
+        ax.axvline(0, linestyle="--", color="grey")
+        ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
+        ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
+        if title is not None:
+            ax.text(
+                0.5,
+                1.12,
+                title,
+                transform=ax.transAxes,
+                fontsize=label_fontsize,
+                fontweight="bold",
+                va="bottom",
+                ha="center",
+                clip_on=False,
+            )
+        ax.set_xlabel(xlabel, fontsize=label_fontsize, labelpad=10)
+        ax.tick_params(axis="y", labelsize=label_fontsize)
+        ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
+        ax.set_ylabel("")
+        if xticks is not None:
+            ax.set_xticks(xticks)
 
-    if row_header is not None:
-        ax.text(
-            0,
-            1.05,
-            row_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="right",
-            clip_on=False,
-        )
+        sns.despine(fig=fig, ax=ax, left=True)
 
-    if show_values:
-        trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
-        ax.text(
-            1.08,
-            1.05,
-            value_header,
-            transform=ax.transAxes,
-            fontsize=label_fontsize,
-            fontweight="bold",
-            va="bottom",
-            ha="left",
-            clip_on=False,
-        )
-        for y_pos, (_, row) in enumerate(plot_df.iterrows()):
-            label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+        if row_header is not None and i == 0:
+            ax.text(
+                0,
+                1.05,
+                row_header,
+                transform=ax.transAxes,
+                fontsize=label_fontsize,
+                fontweight="bold",
+                va="bottom",
+                ha="right",
+                clip_on=False,
+            )
+
+        if show_values:
+            trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
             ax.text(
                 1.08,
-                y_pos,
-                label,
-                transform=trans,
+                1.05,
+                value_header,
+                transform=ax.transAxes,
                 fontsize=label_fontsize,
-                va="center",
+                fontweight="bold",
+                va="bottom",
                 ha="left",
                 clip_on=False,
             )
+            for y_pos, (_, row) in enumerate(plot_df.iterrows()):
+                label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
+                ax.text(
+                    1.08,
+                    y_pos,
+                    label,
+                    transform=trans,
+                    fontsize=label_fontsize,
+                    va="center",
+                    ha="left",
+                    clip_on=False,
+                )
 
     axes[0].invert_yaxis()
     fig.tight_layout()
