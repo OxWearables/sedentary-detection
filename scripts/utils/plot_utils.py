@@ -6,6 +6,7 @@ from glob import glob
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, time
+import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 import matplotlib.transforms as mtransforms
 from pandas.plotting import register_matplotlib_converters
@@ -15,7 +16,7 @@ register_matplotlib_converters()
 warnings.filterwarnings("ignore")
 
 LABELS_AND_COLORS = {"sedentary": "red", "non-sedentary": "lightblue"}
-OVERALL_COLOR = 'dimgrey'
+OVERALL_COLOR = "dimgrey"
 
 
 def plot_boxplots(
@@ -95,7 +96,7 @@ def plot_boxplots(
         ax.set_ylabel(metric_labels[metric], fontsize=16)
         ax.set_xlabel("")
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=16)
-        ax.tick_params(axis='y', labelsize=16)
+        ax.tick_params(axis="y", labelsize=16)
         if ax.legend_:
             ax.legend_.remove()
         ax.spines["top"].set_visible(False)
@@ -390,37 +391,42 @@ def plot_sedentary(
 
 
 def plot_equivalency(
-    plot_df,
+    groups,
     model_names,
     filename,
-    title=None,
-    xlabel="Mean Sedentary Time Difference [hrs/day] (90% CI)",
-    equivalence_bound=1,
+    xlabel="Mean Difference (90% CI)",
     markersize=2,
-    fontscale=0.7,
     label_fontsize=8,
-    figsize=(8, 3),
-    xticks=None,
+    figsize=None,
     show_values=True,
     value_header="Mean Difference (90% CI)",
     row_header="Algorithm",
 ):
-    def get_color(row):
-        if row["LL"] > equivalence_bound or row["UL"] < -equivalence_bound:
+    """groups: list of (df, title, equivalence_bound, xticks) tuples."""
+
+    def get_color(row, bound):
+        if row["LL"] > bound or row["UL"] < -bound:
             return "red"
-        elif row["LL"] < -equivalence_bound or row["UL"] > equivalence_bound:
+        elif row["LL"] < -bound or row["UL"] > bound:
             return "orange"
         else:
             return "black"
 
-    plot_df = plot_df.reset_index()
-    model_order = list(model_names.keys())
-    plot_df = plot_df.set_index("model").loc[model_order].reset_index()
-    plot_df["color"] = plot_df.apply(get_color, axis=1)
+    def prep(df, bound):
+        df = df.reset_index()
+        model_order = list(model_names.keys())
+        df = df.set_index("model").loc[model_order].reset_index()
+        df["color"] = df.apply(lambda r: get_color(r, bound), axis=1)
+        return df
+
+    n = len(groups)
+    if figsize is None:
+        figsize = (8, 3) if n == 1 else (10.5 * n, 6)
 
     sns.set_style("white")
-    sns.set_context(font_scale=fontscale)
-    fig, ax = plt.subplots(figsize=figsize, dpi=800)
+    fig, axes = plt.subplots(1, n, sharey=True, figsize=figsize, dpi=800)
+    if n == 1:
+        axes = [axes]
 
     for _, row in plot_df.iterrows():
         ax.errorbar(
@@ -450,7 +456,8 @@ def plot_equivalency(
 
     if row_header is not None:
         ax.text(
-            0, 1.05,
+            0,
+            1.05,
             row_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -463,7 +470,8 @@ def plot_equivalency(
     if show_values:
         trans = mtransforms.blended_transform_factory(ax.transAxes, ax.transData)
         ax.text(
-            1.08, 1.05,
+            1.08,
+            1.05,
             value_header,
             transform=ax.transAxes,
             fontsize=label_fontsize,
@@ -475,7 +483,8 @@ def plot_equivalency(
         for y_pos, (_, row) in enumerate(plot_df.iterrows()):
             label = f"{row['mean']:.2f} ({row['LL']:.2f}, {row['UL']:.2f})"
             ax.text(
-                1.08, y_pos,
+                1.08,
+                y_pos,
                 label,
                 transform=trans,
                 fontsize=label_fontsize,
@@ -484,6 +493,11 @@ def plot_equivalency(
                 clip_on=False,
             )
 
+    axes[0].invert_yaxis()
     fig.tight_layout()
-    fig.subplots_adjust(right=0.72)
+    if n > 1:
+        fig.subplots_adjust(right=0.72, wspace=1.2)
+    else:
+        fig.subplots_adjust(right=0.72)
     fig.savefig(filename)
+    plt.show()
