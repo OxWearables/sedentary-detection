@@ -446,8 +446,18 @@ def plot_equivalency(
         ax.axvline(equivalence_bound, linestyle="--", color="darkgrey")
         ax.axvline(-equivalence_bound, linestyle="--", color="darkgrey")
         if title is not None:
-            ax.set_title(title, fontsize=label_fontsize)
-        ax.set_xlabel(xlabel, fontsize=label_fontsize)
+            ax.text(
+                0.5,
+                1.12,
+                title,
+                transform=ax.transAxes,
+                fontsize=label_fontsize,
+                fontweight="bold",
+                va="bottom",
+                ha="center",
+                clip_on=False,
+            )
+        ax.set_xlabel(xlabel, fontsize=label_fontsize, labelpad=10)
         ax.tick_params(axis="y", labelsize=label_fontsize)
         ax.tick_params(axis="x", labelsize=label_fontsize, bottom=True, length=3)
         ax.set_ylabel("")
